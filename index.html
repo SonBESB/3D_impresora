@@ -308,9 +308,22 @@
       </div>
       <button class="btn btn-primary" id="btn-add-material">+ Nuevo material</button>
     </div>
+    <div class="filter-chips" id="materialFilterChips">
+      <button class="chip active" data-filter="all">Todos</button>
+      <button class="chip" data-filter="PLA">PLA</button>
+      <button class="chip" data-filter="ABS">ABS</button>
+      <button class="chip" data-filter="PETG">PETG</button>
+      <button class="chip" data-filter="TPU">TPU</button>
+      <button class="chip" data-filter="Resina">Resina</button>
+      <button class="chip" data-filter="Otro">Otro</button>
+    </div>
     <div id="materialsEmpty" class="empty-state" hidden>
       <strong>Todavía no agregas materiales</strong>
       Registra tus rollos de filamento o botellas de resina para llevar el stock.
+    </div>
+    <div id="materialsFilterEmpty" class="empty-state" hidden>
+      <strong>No tienes materiales de este tipo todavía</strong>
+      Prueba otro filtro, o agrega uno nuevo con ese tipo.
     </div>
     <div id="materialsList" class="list-rows"></div>
   </section>

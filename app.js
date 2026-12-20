@@ -524,13 +524,35 @@
   // ---------- Materials ----------
   const materialsList = document.getElementById("materialsList");
   const materialsEmpty = document.getElementById("materialsEmpty");
+  const materialsFilterEmpty = document.getElementById("materialsFilterEmpty");
   const materialDialog = document.getElementById("materialDialog");
   const materialForm = document.getElementById("materialForm");
   let editingMaterialId = null;
+  let materialFilter = "all";
+
+  function materialClass(m) {
+    if (m.type === "resina") return "Resina";
+    const t = (m.material || "").toUpperCase();
+    if (t.includes("PETG")) return "PETG";
+    if (t.includes("ABS")) return "ABS";
+    if (t.includes("TPU")) return "TPU";
+    if (t.includes("PLA")) return "PLA";
+    return "Otro";
+  }
+
+  document.getElementById("materialFilterChips").addEventListener("click", (e) => {
+    const chip = e.target.closest(".chip");
+    if (!chip) return;
+    materialFilter = chip.dataset.filter;
+    document.querySelectorAll("#materialFilterChips .chip").forEach((c) => c.classList.toggle("active", c === chip));
+    renderMaterials();
+  });
 
   function renderMaterials() {
     materialsEmpty.hidden = materials.length > 0;
-    materialsList.innerHTML = materials.map((m) => `
+    const filtered = materialFilter === "all" ? materials : materials.filter((m) => materialClass(m) === materialFilter);
+    materialsFilterEmpty.hidden = !(materials.length > 0 && filtered.length === 0);
+    materialsList.innerHTML = filtered.map((m) => `
       <div class="list-row" data-id="${escapeHtml(m.id)}">
         ${m.image ? `<img class="swatch material-photo" src="${m.image}" alt="">` : `<div class="swatch" style="background:${escapeHtml(m.colorSwatch || "#cccccc")}"></div>`}
         <div class="info">
