@@ -19,9 +19,9 @@
     <div class="top-controls">
       <nav class="tabs" role="tablist" aria-label="Secciones">
         <button class="tab-btn active" data-tab="calc" role="tab" aria-selected="true">Calculadora</button>
-        <button class="tab-btn" data-tab="dashboard" role="tab" aria-selected="false">Dashboard</button>
+        <button class="tab-btn" data-tab="dashboard" role="tab" aria-selected="false">Dashboard<span class="tab-dot" id="dashboardTabDot" hidden></span></button>
         <button class="tab-btn" data-tab="printers" role="tab" aria-selected="false">Impresoras</button>
-        <button class="tab-btn" data-tab="materials" role="tab" aria-selected="false">Filamento y resina</button>
+        <button class="tab-btn" data-tab="materials" role="tab" aria-selected="false">Filamento y resina<span class="tab-dot" id="materialsTabDot" hidden></span></button>
         <button class="tab-btn" data-tab="tools" role="tab" aria-selected="false">Herramientas</button>
         <button class="tab-btn" data-tab="quotes" role="tab" aria-selected="false">Cotizaciones</button>
       </nav>
@@ -237,6 +237,11 @@
       </div>
     </div>
 
+    <div class="dash-section" id="stockAlertsSection" hidden>
+      <h3>Alertas de stock bajo</h3>
+      <div id="stockAlertsList" class="list-rows"></div>
+    </div>
+
     <div id="dashboardEmpty" class="empty-state" hidden>
       <strong>Todavía no registras trabajos</strong>
       Ve a la Calculadora, elige una impresora y un material guardados, y presiona "Registrar trabajo realizado" cuando termines una impresión real. Aquí se irá armando tu historial.
@@ -265,6 +270,29 @@
       <div class="dash-section">
         <h3>Filamento y resina más usados</h3>
         <div id="materialRanking" class="rank-list"></div>
+      </div>
+
+      <div class="dash-section">
+        <h3>Ventas reales</h3>
+        <p class="section-hint">Se calcula solo con los trabajos que marques como "Vendido" en el historial, con el precio real que cobraste — distinto de los montos estimados de arriba.</p>
+        <div class="stat-grid">
+          <div class="stat-tile">
+            <span class="stat-label">Ventas realizadas</span>
+            <strong class="stat-value" id="statSalesCount">0</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Ingresos reales</span>
+            <strong class="stat-value" id="statRealRevenue">$0</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Costo real de esas ventas</span>
+            <strong class="stat-value" id="statRealCost">$0</strong>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-label">Ganancia real</span>
+            <strong class="stat-value" id="statRealProfit">$0</strong>
+          </div>
+        </div>
       </div>
 
       <div class="dash-section">
@@ -490,6 +518,11 @@
       </label>
     </div>
     <label>
+      <span id="mLowStockLabel">Avisarme cuando el stock baje de (g)</span>
+      <input type="number" id="mLowStock" min="0" step="10" value="200">
+      <small>Déjalo en 0 si no quieres alerta de stock bajo para este material.</small>
+    </label>
+    <label>
       Notas
       <textarea id="mNotes" placeholder="Temperatura de impresión, proveedor, etc."></textarea>
     </label>
@@ -576,6 +609,39 @@
     <div class="dialog-actions">
       <button type="button" class="btn" id="jobCancel">Cancelar</button>
       <button type="submit" class="btn btn-primary">Registrar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ===== DIALOG: MARK AS SOLD ===== -->
+<dialog id="saleDialog">
+  <form class="dialog-inner" id="saleForm">
+    <h2>Registrar venta</h2>
+    <p class="inline-note">Esto queda como un registro interno para tu control de ingresos y gastos — no es una boleta ni un documento tributario válido ante el SII.</p>
+    <label>
+      Precio real cobrado (CLP)
+      <input type="number" id="sPrice" min="0" step="1" required>
+    </label>
+    <label>
+      Fecha de la venta
+      <input type="date" id="sDate" required>
+    </label>
+    <label>
+      Comprador (opcional)
+      <input type="text" id="sBuyer" placeholder="Nombre del cliente">
+    </label>
+    <label>
+      Medio de pago
+      <select id="sPaymentMethod">
+        <option value="efectivo">Efectivo</option>
+        <option value="transferencia">Transferencia</option>
+        <option value="tarjeta">Tarjeta</option>
+        <option value="otro">Otro</option>
+      </select>
+    </label>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="saleCancel">Cancelar</button>
+      <button type="submit" class="btn btn-primary">Registrar venta</button>
     </div>
   </form>
 </dialog>

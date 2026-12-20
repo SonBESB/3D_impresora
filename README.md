@@ -26,7 +26,10 @@ con capturas reales de cada pantalla.
 - **Dashboard**: estadísticas generales (trabajos, horas, ingresos y
   ganancia totales), ranking de filamento/resina más usados, horas por
   impresora frente a su vida útil con semáforo de mantención (al día /
-  pronto / atrasada), e historial completo de trabajos registrados.
+  pronto / atrasada), historial completo de trabajos registrados,
+  **alertas de stock bajo** y un bloque de **ventas reales** (ingresos,
+  costo y ganancia calculados solo con lo que efectivamente vendiste,
+  no con estimaciones).
 - **Impresoras**: FDM o resina, con foto, marca/modelo, potencia, valor
   de compra, vida útil estimada e intervalo de mantención — estos datos
   alimentan directamente la calculadora y el Dashboard. Se pueden
@@ -35,7 +38,9 @@ con capturas reales de cada pantalla.
   Anycubic, Elegoo), que precarga tipo y potencia de referencia.
 - **Filamento y resina**: stock por color y marca, con precio por kg o
   por litro según el tipo. Se descuenta solo al registrar un trabajo
-  realizado.
+  realizado. Filtro por tipo (PLA/ABS/PETG/TPU/Resina/Otro) y **alerta
+  de stock bajo** configurable por material (avisa en el Dashboard y
+  con un punto en las pestañas cuando el stock cae bajo tu umbral).
 - **Herramientas y accesorios**: lo que usas junto a la impresora
   (espátulas, boquillas de repuesto, guantes, etc.).
 - **Cotizaciones**: guarda cualquier cálculo con un nombre, para llevar
@@ -47,6 +52,11 @@ con capturas reales de cada pantalla.
   solo un cálculo), este botón en la calculadora descuenta el material
   usado del stock y suma las horas a la impresora elegida — así el
   Dashboard refleja uso real, no solo cotizaciones.
+- **Marcar como vendido**: en el historial del Dashboard, registra el
+  precio real que cobraste, la fecha, el comprador y el medio de pago.
+  Genera un **comprobante interno imprimible** — pensado solo como
+  registro propio o respaldo informal para el cliente. **No es una
+  boleta ni un documento tributario válido ante el SII.**
 
 ## Cómo guarda tus datos
 

@@ -306,6 +306,7 @@
   let pendingPrinterImage = null;
 
   const MAINTENANCE_LABELS = { good: "Al día", warning: "Pronto", critical: "Atrasada" };
+  const PAYMENT_LABELS = { efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro" };
 
   function renderPrinters() {
     printersEmpty.hidden = printers.length > 0;
@@ -548,6 +549,10 @@
     renderMaterials();
   });
 
+  function isLowStock(m) {
+    return (m.lowStockThreshold || 0) > 0 && (m.stock || 0) <= m.lowStockThreshold;
+  }
+
   function renderMaterials() {
     materialsEmpty.hidden = materials.length > 0;
     const filtered = materialFilter === "all" ? materials : materials.filter((m) => materialClass(m) === materialFilter);
@@ -558,6 +563,7 @@
         <div class="info">
           <h3>${escapeHtml(m.material || "Material")} ${m.colorName ? "— " + escapeHtml(m.colorName) : ""}</h3>
           <div class="meta">${escapeHtml(m.brand || "Sin marca")} · ${m.type === "resina" ? "Resina" : "Filamento"}</div>
+          ${isLowStock(m) ? '<span class="status-chip status-critical">Stock bajo</span>' : ""}
         </div>
         <div class="stock">
           ${m.stock ?? 0} ${m.type === "resina" ? "ml" : "g"}<br>
@@ -571,12 +577,20 @@
     `).join("");
   }
 
+  const DEFAULT_LOW_STOCK = { filamento: 200, resina: 100 };
+
   function applyMaterialDialogType() {
     const isResin = document.getElementById("mType").value === "resina";
     document.getElementById("mStockLabel").textContent = isResin ? "Stock (ml)" : "Stock (g)";
     document.getElementById("mPriceLabel").textContent = isResin ? "Precio (CLP/L)" : "Precio (CLP/kg)";
+    document.getElementById("mLowStockLabel").textContent = isResin
+      ? "Avisarme cuando el stock baje de (ml)"
+      : "Avisarme cuando el stock baje de (g)";
   }
-  document.getElementById("mType").addEventListener("change", applyMaterialDialogType);
+  document.getElementById("mType").addEventListener("change", (e) => {
+    applyMaterialDialogType();
+    if (!editingMaterialId) document.getElementById("mLowStock").value = DEFAULT_LOW_STOCK[e.target.value] ?? 200;
+  });
 
   let pendingMaterialImage = null;
 
@@ -591,6 +605,8 @@
     document.getElementById("mBrand").value = material?.brand || "";
     document.getElementById("mStock").value = material?.stock ?? 1000;
     document.getElementById("mPrice").value = material?.price ?? 12000;
+    document.getElementById("mLowStock").value =
+      material?.lowStockThreshold ?? DEFAULT_LOW_STOCK[material?.type || "filamento"];
     document.getElementById("mNotes").value = material?.notes || "";
     document.getElementById("mImageInput").value = "";
     renderImagePreview("mImagePreview", pendingMaterialImage);
@@ -624,6 +640,7 @@
       brand: document.getElementById("mBrand").value.trim(),
       stock: num("mStock"),
       price: num("mPrice"),
+      lowStockThreshold: num("mLowStock"),
       notes: document.getElementById("mNotes").value.trim(),
       image: pendingMaterialImage || null,
     };
@@ -879,6 +896,18 @@
   const jobsHistoryList = document.getElementById("jobsHistoryList");
   jobsHistoryList.addEventListener("click", (e) => {
     const delBtn = e.target.closest('[data-action="delete-job"]');
+    const soldBtn = e.target.closest('[data-action="mark-sold"]');
+    const receiptBtn = e.target.closest('[data-action="print-receipt"]');
+    if (soldBtn) {
+      const job = jobs.find((j) => j.id === soldBtn.dataset.id);
+      if (job) openSaleDialog(job);
+      return;
+    }
+    if (receiptBtn) {
+      const job = jobs.find((j) => j.id === receiptBtn.dataset.id);
+      if (job && job.sale) printReceipt(job);
+      return;
+    }
     if (!delBtn) return;
     const job = jobs.find((j) => j.id === delBtn.dataset.id);
     if (!job) return;
@@ -892,7 +921,72 @@
     renderDashboard();
   });
 
+  // ---------- Ventas (registro interno, no es boleta SII) ----------
+  const saleDialog = document.getElementById("saleDialog");
+  const saleForm = document.getElementById("saleForm");
+  let payingJobId = null;
+
+  function openSaleDialog(job) {
+    payingJobId = job.id;
+    document.getElementById("sPrice").value = Math.round(job.suggestedPrice);
+    document.getElementById("sDate").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("sBuyer").value = "";
+    document.getElementById("sPaymentMethod").value = "efectivo";
+    saleDialog.showModal();
+  }
+  document.getElementById("saleCancel").addEventListener("click", () => saleDialog.close());
+
+  saleForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!payingJobId) return;
+    const sale = {
+      price: num("sPrice"),
+      date: document.getElementById("sDate").value || new Date().toISOString().slice(0, 10),
+      buyer: document.getElementById("sBuyer").value.trim(),
+      paymentMethod: document.getElementById("sPaymentMethod").value,
+      receiptNumber: jobs.filter((j) => j.sale).length + 1,
+    };
+    jobs = jobs.map((j) => (j.id === payingJobId ? { ...j, sale } : j));
+    saveArr(STORE_KEYS.jobs, jobs);
+    renderDashboard();
+    saleDialog.close();
+  });
+
+  function printReceipt(job) {
+    const today = new Date().toLocaleDateString("es-CL");
+    printSheet.innerHTML = `
+      <h1>Comprobante interno #${job.sale.receiptNumber}</h1>
+      <div class="print-meta">Taller3D · Emitido el ${today} — <strong>Este comprobante es un registro interno, no es una boleta ni un documento tributario válido ante el SII.</strong></div>
+      <table>
+        <tr><td>Proyecto</td><td>${escapeHtml(job.name)}</td></tr>
+        <tr><td>Fecha de venta</td><td>${new Date(job.sale.date).toLocaleDateString("es-CL")}</td></tr>
+        ${job.sale.buyer ? `<tr><td>Comprador</td><td>${escapeHtml(job.sale.buyer)}</td></tr>` : ""}
+        <tr><td>Medio de pago</td><td>${PAYMENT_LABELS[job.sale.paymentMethod] || job.sale.paymentMethod}</td></tr>
+        <tr><td>Impresora / material</td><td>${escapeHtml(job.printerName)} · ${escapeHtml(job.materialName)}</td></tr>
+      </table>
+      <div class="print-total"><span>Total pagado</span><span>${clpUnit(job.sale.price)}</span></div>
+    `;
+    printSheet.classList.add("active");
+    window.print();
+  }
+
   function renderDashboard() {
+    // Alertas de stock bajo (siempre visibles, aunque todavía no haya trabajos registrados)
+    const lowStockMaterials = materials.filter(isLowStock);
+    document.getElementById("stockAlertsSection").hidden = lowStockMaterials.length === 0;
+    document.getElementById("stockAlertsList").innerHTML = lowStockMaterials.map((m) => `
+      <div class="list-row" data-id="${escapeHtml(m.id)}">
+        ${m.image ? `<img class="swatch material-photo" src="${m.image}" alt="">` : `<div class="swatch" style="background:${escapeHtml(m.colorSwatch || "#cccccc")}"></div>`}
+        <div class="info">
+          <h3>${escapeHtml(m.material || "Material")} ${m.colorName ? "— " + escapeHtml(m.colorName) : ""}</h3>
+          <div class="meta">Quedan ${m.stock ?? 0} ${m.type === "resina" ? "ml" : "g"} · tu aviso es a ${m.lowStockThreshold} ${m.type === "resina" ? "ml" : "g"}</div>
+        </div>
+        <span class="status-chip status-critical">Stock bajo</span>
+      </div>
+    `).join("");
+    document.getElementById("dashboardTabDot").hidden = lowStockMaterials.length === 0;
+    document.getElementById("materialsTabDot").hidden = lowStockMaterials.length === 0;
+
     const dashboardEmpty = document.getElementById("dashboardEmpty");
     const dashboardContent = document.getElementById("dashboardContent");
     dashboardEmpty.hidden = jobs.length > 0;
@@ -962,18 +1056,31 @@
       `;
     }).join("") || '<p class="inline-note">Agrega impresoras en la pestaña "Impresoras" para ver su uso aquí.</p>';
 
+    // Ventas reales (solo trabajos marcados como vendidos)
+    const soldJobs = jobs.filter((j) => j.sale);
+    const realRevenue = soldJobs.reduce((sum, j) => sum + j.sale.price, 0);
+    const realCost = soldJobs.reduce((sum, j) => sum + j.totalCost, 0);
+    document.getElementById("statSalesCount").textContent = soldJobs.length.toLocaleString("es-CL");
+    document.getElementById("statRealRevenue").textContent = clpUnit(realRevenue);
+    document.getElementById("statRealCost").textContent = clpUnit(realCost);
+    document.getElementById("statRealProfit").textContent = clpUnit(realRevenue - realCost);
+
     // Jobs history
     jobsHistoryList.innerHTML = jobs.slice().reverse().map((j) => `
       <div class="list-row" data-id="${escapeHtml(j.id)}">
         <div class="info">
-          <h3>${escapeHtml(j.name)}</h3>
+          <h3>${escapeHtml(j.name)} ${j.sale ? '<span class="status-chip status-good">Vendido</span>' : ""}</h3>
           <div class="meta">${new Date(j.date).toLocaleDateString("es-CL")} · ${escapeHtml(j.printerName)} · ${escapeHtml(j.materialName)} · ${formatHours(j.printHours)}</div>
+          ${j.sale ? `<div class="meta">Vendido en ${clpUnit(j.sale.price)} el ${new Date(j.sale.date).toLocaleDateString("es-CL")}${j.sale.buyer ? " a " + escapeHtml(j.sale.buyer) : ""} (${PAYMENT_LABELS[j.sale.paymentMethod] || j.sale.paymentMethod})</div>` : ""}
         </div>
         <div class="quote-summary">
           Costo: <strong>${clpUnit(j.totalCost)}</strong><br>
-          Venta: <strong>${clpUnit(j.suggestedPrice)}</strong>
+          ${j.sale ? `Vendido: <strong>${clpUnit(j.sale.price)}</strong>` : `Venta estimada: <strong>${clpUnit(j.suggestedPrice)}</strong>`}
         </div>
         <div class="row-actions">
+          ${j.sale
+            ? `<button class="btn btn-icon" data-action="print-receipt" data-id="${escapeHtml(j.id)}">Comprobante</button>`
+            : `<button class="btn btn-icon" data-action="mark-sold" data-id="${escapeHtml(j.id)}">Marcar como vendido</button>`}
           <button class="btn btn-icon btn-danger-ghost" data-action="delete-job" data-id="${escapeHtml(j.id)}">Eliminar</button>
         </div>
       </div>
