@@ -8,9 +8,22 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body>
-<div class="shell">
+
+<div id="lockScreen" class="lock-screen">
+  <form id="lockForm" class="lock-card">
+    <span class="eyebrow">Taller3D</span>
+    <h1>Acceso privado</h1>
+    <p>Ingresa la clave de acceso para entrar.</p>
+    <input type="password" id="lockPassword" placeholder="Clave de acceso" autocomplete="current-password" required>
+    <p class="lock-error" id="lockError" hidden>Clave incorrecta. Intenta de nuevo.</p>
+    <button type="submit" class="btn btn-primary">Entrar</button>
+  </form>
+</div>
+
+<div class="shell" id="appShell" hidden>
   <div class="app-top">
     <div class="brand">
       <span class="eyebrow">Taller3D</span>
@@ -400,7 +413,7 @@
 
   <p class="page-footer">
     <a href="guia/">¿Primera vez aquí? Lee la guía de uso paso a paso.</a><br><br>
-    Herramienta de referencia, incluidos los intervalos de mantención. Verifica siempre tu tarifa eléctrica real, el manual de tu impresora y ajusta los porcentajes a tu caso. No constituye asesoría tributaria. Tus datos se guardan solo en este navegador — usa "Exportar datos" para respaldarlos o pasarlos a otro computador.
+    Herramienta de referencia, incluidos los intervalos de mantención. Verifica siempre tu tarifa eléctrica real, el manual de tu impresora y ajusta los porcentajes a tu caso. No constituye asesoría tributaria. Tus datos se guardan en la nube y están disponibles desde cualquier dispositivo — usa "Exportar datos" para tener además una copia de respaldo propia.
   </p>
 </div>
 
@@ -466,7 +479,7 @@
         <div class="image-preview" id="pImagePreview">sin foto</div>
         <input type="file" id="pImageInput" accept="image/*">
       </div>
-      <small>La foto se guarda comprimida en este navegador (no sube a ningún servidor).</small>
+      <small>La foto se comprime en tu dispositivo antes de guardarse, para no ocupar mucho espacio.</small>
     </label>
     <div class="dialog-actions">
       <button type="button" class="btn" id="printerCancel">Cancelar</button>
@@ -543,7 +556,7 @@
         <div class="image-preview" id="mImagePreview">sin foto</div>
         <input type="file" id="mImageInput" accept="image/*">
       </div>
-      <small>La foto se guarda comprimida en este navegador (no sube a ningún servidor).</small>
+      <small>La foto se comprime en tu dispositivo antes de guardarse, para no ocupar mucho espacio.</small>
     </label>
     <div class="dialog-actions">
       <button type="button" class="btn" id="materialCancel">Cancelar</button>
@@ -693,7 +706,7 @@
 <dialog id="dataDialog">
   <div class="dialog-inner">
     <h2>Copia de seguridad</h2>
-    <p class="inline-note">Tus impresoras, materiales, herramientas, cotizaciones y el historial de trabajos se guardan solo en este navegador. Exporta un archivo para respaldarlos o pasarlos a otro computador.</p>
+    <p class="inline-note">Tus impresoras, materiales, herramientas, cotizaciones y el historial de trabajos se guardan en la nube y se comparten entre todos los dispositivos que entren con la clave de acceso. Exporta un archivo igual para tener tu propia copia de respaldo.</p>
     <div class="actions">
       <button type="button" class="btn btn-primary" id="btn-export-data">Exportar datos (.json)</button>
       <button type="button" class="btn" id="btn-import-merge-data">Importar y agregar</button>

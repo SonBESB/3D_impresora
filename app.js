@@ -1,6 +1,117 @@
 (function () {
   "use strict";
 
+  // ---------- Supabase ----------
+  const SUPABASE_URL = "https://sdphywznqfighxlndogk.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_hj3LNgcKyrmp92kFtERzXw_yJO3j70A";
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  function toSnakeCase(str) {
+    return str.replace(/([A-Z])/g, (_, c) => "_" + c.toLowerCase());
+  }
+  function toCamelCase(str) {
+    return str.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
+  }
+  function objToDb(obj) {
+    const out = {};
+    for (const k in obj) {
+      if (obj[k] !== undefined) out[toSnakeCase(k)] = obj[k];
+    }
+    return out;
+  }
+  function objFromDb(obj) {
+    const out = {};
+    for (const k in obj) out[toCamelCase(k)] = obj[k];
+    return out;
+  }
+
+  function dbErrorAlert(action) {
+    alert(`No se pudo ${action}. Revisa tu conexión a internet e intenta de nuevo.`);
+  }
+
+  async function dbFetchAll(table, orderCol) {
+    const { data, error } = await sb.from(table).select("*").order(orderCol || "created_at", { ascending: true });
+    if (error) { console.error(table, error); dbErrorAlert("cargar los datos"); return []; }
+    return (data || []).map(objFromDb);
+  }
+
+  async function dbInsertRow(table, obj) {
+    const { error } = await sb.from(table).insert(objToDb(obj));
+    if (error) { console.error(table, error); dbErrorAlert("guardar"); return false; }
+    return true;
+  }
+
+  async function dbUpdateRow(table, id, obj) {
+    const { error } = await sb.from(table).update(objToDb(obj)).eq("id", id);
+    if (error) { console.error(table, error); dbErrorAlert("guardar"); return false; }
+    return true;
+  }
+
+  async function dbDeleteRow(table, id) {
+    const { error } = await sb.from(table).delete().eq("id", id);
+    if (error) { console.error(table, error); dbErrorAlert("eliminar"); return false; }
+    return true;
+  }
+
+  async function dbDeleteAll(table) {
+    const { error } = await sb.from(table).delete().not("id", "is", null);
+    if (error) { console.error(table, error); dbErrorAlert("borrar los datos anteriores"); return false; }
+    return true;
+  }
+
+  async function dbBulkInsert(table, rows) {
+    if (rows.length === 0) return true;
+    const { error } = await sb.from(table).insert(rows.map(objToDb));
+    if (error) { console.error(table, error); dbErrorAlert("importar los datos"); return false; }
+    return true;
+  }
+
+  // ---------- Access lock (client-side gate — see README for its real limits) ----------
+  const LOCK_KEY = "taller3d_unlocked_v1";
+  // SHA-1 of the access password. Temporary password: Taller3D2026 — change it anytime.
+  const ACCESS_PASSWORD_HASH = "06c463be222587c6253c1b3e075e302c5241df4f";
+
+  async function sha1Hex(text) {
+    const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  const lockScreen = document.getElementById("lockScreen");
+  const appShell = document.getElementById("appShell");
+  const lockForm = document.getElementById("lockForm");
+  const lockError = document.getElementById("lockError");
+
+  function unlockApp() {
+    lockScreen.hidden = true;
+    appShell.hidden = false;
+    initApp();
+  }
+
+  let alreadyUnlocked = false;
+  try { alreadyUnlocked = localStorage.getItem(LOCK_KEY) === "1"; } catch (e) { alreadyUnlocked = false; }
+
+  if (alreadyUnlocked) {
+    unlockApp();
+  } else {
+    lockForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pass = document.getElementById("lockPassword").value;
+      const hash = await sha1Hex(pass);
+      if (hash === ACCESS_PASSWORD_HASH) {
+        try { localStorage.setItem(LOCK_KEY, "1"); } catch (err) { /* ignore */ }
+        unlockApp();
+      } else {
+        lockError.hidden = false;
+        document.getElementById("lockPassword").value = "";
+        document.getElementById("lockPassword").focus();
+      }
+    });
+  }
+
+  // ======================================================================
+  // Everything below runs once, after a correct password unlocks the app.
+  // ======================================================================
+  function initApp() {
   const clp = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
   const clpUnit = (n) => clp.format(Number.isFinite(n) ? n : 0);
 
@@ -13,56 +124,17 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  // ---------- Local storage store ----------
-  const STORE_KEYS = {
-    printers: "taller3d_printers",
-    materials: "taller3d_materials",
-    tools: "taller3d_tools",
-    quotes: "taller3d_quotes",
-    jobs: "taller3d_jobs",
-    theme: "taller3d_theme",
-    quoteCounter: "taller3d_quote_counter",
-    shopSettings: "taller3d_shop_settings",
-  };
+  const THEME_KEY = "taller3d_theme";
 
-  function loadArr(key) {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : [];
-    } catch (e) {
-      console.error("No se pudo leer", key, e);
-      return [];
-    }
-  }
-
-  function saveArr(key, arr) {
-    try {
-      localStorage.setItem(key, JSON.stringify(arr));
-      return true;
-    } catch (e) {
-      console.error("No se pudo guardar", key, e);
-      alert("No se pudo guardar. El almacenamiento del navegador podría estar lleno (esto pasa sobre todo con muchas fotos de impresoras).");
-      return false;
-    }
-  }
-
-  let printers = loadArr(STORE_KEYS.printers);
-  let materials = loadArr(STORE_KEYS.materials);
-  let toolsItems = loadArr(STORE_KEYS.tools);
-  let quotes = loadArr(STORE_KEYS.quotes);
-  let jobs = loadArr(STORE_KEYS.jobs);
-
-  let quoteCounter = parseInt(localStorage.getItem(STORE_KEYS.quoteCounter) || "0", 10) || 0;
-  function nextQuoteNumber() {
-    quoteCounter += 1;
-    try { localStorage.setItem(STORE_KEYS.quoteCounter, String(quoteCounter)); } catch (e) { console.error(e); }
-    return quoteCounter;
-  }
-
+  let printers = [];
+  let materials = [];
+  let toolsItems = [];
+  let quotes = [];
+  let jobs = [];
   let shopSettings = {};
-  try { shopSettings = JSON.parse(localStorage.getItem(STORE_KEYS.shopSettings) || "{}"); } catch (e) { shopSettings = {}; }
-  function saveShopSettings() {
-    try { localStorage.setItem(STORE_KEYS.shopSettings, JSON.stringify(shopSettings)); } catch (e) { console.error(e); }
+
+  function nextQuoteNumber() {
+    return quotes.reduce((max, q) => Math.max(max, q.quoteNumber || 0), 0) + 1;
   }
 
   function formatHours(h) {
@@ -79,7 +151,7 @@
   // ---------- Theme ----------
   const themeToggleBtn = document.getElementById("btn-theme-toggle");
   function applyStoredTheme() {
-    const stored = localStorage.getItem(STORE_KEYS.theme);
+    const stored = localStorage.getItem(THEME_KEY);
     if (stored === "light" || stored === "dark") {
       document.documentElement.setAttribute("data-theme", stored);
       themeToggleBtn.textContent = stored === "dark" ? "☀" : "🌙";
@@ -93,7 +165,7 @@
     const effectiveDark = current ? current === "dark" : prefersDark;
     const next = effectiveDark ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", next);
-    localStorage.setItem(STORE_KEYS.theme, next);
+    localStorage.setItem(THEME_KEY, next);
     themeToggleBtn.textContent = next === "dark" ? "☀" : "🌙";
   });
   applyStoredTheme();
@@ -257,9 +329,9 @@
     const p = printers.find((x) => x.id === calcPrinterSelect.value);
     updateLogJobHint();
     if (!p) return;
-    if (p.power_w != null) document.getElementById("printerPower").value = p.power_w;
-    if (p.cost_clp != null) document.getElementById("printerCost").value = p.cost_clp;
-    if (p.lifespan_hours != null) document.getElementById("printerLifespan").value = p.lifespan_hours;
+    if (p.powerW != null) document.getElementById("printerPower").value = p.powerW;
+    if (p.costClp != null) document.getElementById("printerCost").value = p.costClp;
+    if (p.lifespanHours != null) document.getElementById("printerLifespan").value = p.lifespanHours;
     calculate();
   });
 
@@ -341,9 +413,9 @@
           <span class="badge ${p.type === "resin" ? "badge-resin" : "badge-fdm"}">${p.type === "resin" ? "Resina" : "FDM"}</span>
           ${p.brand ? `<div class="meta">${escapeHtml(p.brand)}</div>` : ""}
           <ul class="specs">
-            <li>Potencia: <strong>${p.power_w ?? "—"} W</strong></li>
-            <li>Valor: <strong>${p.cost_clp != null ? clpUnit(p.cost_clp) : "—"}</strong></li>
-            <li>Vida útil: <strong>${p.lifespan_hours ?? "—"} h</strong></li>
+            <li>Potencia: <strong>${p.powerW ?? "—"} W</strong></li>
+            <li>Valor: <strong>${p.costClp != null ? clpUnit(p.costClp) : "—"}</strong></li>
+            <li>Vida útil: <strong>${p.lifespanHours ?? "—"} h</strong></li>
             <li>Horas usadas: <strong>${formatHours(p.totalHours || 0)}</strong></li>
           </ul>
           <span class="status-chip status-${mStatus}">Mantención: ${MAINTENANCE_LABELS[mStatus]}</span>
@@ -371,9 +443,9 @@
     document.getElementById("pName").value = printer?.name || "";
     document.getElementById("pBrand").value = printer?.brand || "";
     document.getElementById("pType").value = printer?.type || "fdm";
-    document.getElementById("pPower").value = printer?.power_w ?? 200;
-    document.getElementById("pCost").value = printer?.cost_clp ?? 350000;
-    document.getElementById("pLifespan").value = printer?.lifespan_hours ?? 5000;
+    document.getElementById("pPower").value = printer?.powerW ?? 200;
+    document.getElementById("pCost").value = printer?.costClp ?? 350000;
+    document.getElementById("pLifespan").value = printer?.lifespanHours ?? 5000;
     document.getElementById("pDate").value = printer?.purchaseDate || "";
     document.getElementById("pTotalHours").value = printer?.totalHours ?? 0;
     document.getElementById("pMaintenanceInterval").value =
@@ -482,7 +554,7 @@
     }
   });
 
-  printerForm.addEventListener("submit", (e) => {
+  printerForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const existing = editingPrinterId ? printers.find((x) => x.id === editingPrinterId) : null;
     const data = {
@@ -490,9 +562,9 @@
       name: document.getElementById("pName").value.trim(),
       brand: document.getElementById("pBrand").value.trim(),
       type: document.getElementById("pType").value,
-      power_w: num("pPower"),
-      cost_clp: num("pCost"),
-      lifespan_hours: num("pLifespan"),
+      powerW: num("pPower"),
+      costClp: num("pCost"),
+      lifespanHours: num("pLifespan"),
       purchaseDate: document.getElementById("pDate").value || null,
       totalHours: num("pTotalHours"),
       maintenanceIntervalHours: Math.max(num("pMaintenanceInterval"), 1),
@@ -501,12 +573,12 @@
       notes: document.getElementById("pNotes").value.trim(),
       image: pendingPrinterImage || null,
     };
-    if (editingPrinterId) {
-      printers = printers.map((p) => (p.id === editingPrinterId ? data : p));
-    } else {
-      printers.push(data);
-    }
-    if (saveArr(STORE_KEYS.printers, printers)) {
+    const ok = editingPrinterId
+      ? await dbUpdateRow("printers", editingPrinterId, data)
+      : await dbInsertRow("printers", data);
+    if (ok) {
+      if (editingPrinterId) printers = printers.map((p) => (p.id === editingPrinterId ? data : p));
+      else printers.push(data);
       renderPrinters();
       refreshCalcSelects();
       renderDashboard();
@@ -514,7 +586,7 @@
     }
   });
 
-  printersGrid.addEventListener("click", (e) => {
+  printersGrid.addEventListener("click", async (e) => {
     const editBtn = e.target.closest('[data-action="edit-printer"]');
     const delBtn = e.target.closest('[data-action="delete-printer"]');
     const maintainBtn = e.target.closest('[data-action="maintain-printer"]');
@@ -523,19 +595,22 @@
       if (p) openPrinterDialog(p);
     }
     if (maintainBtn && confirm("¿Registrar que acabas de hacer mantención a esta impresora? Esto pone en cero las horas acumuladas desde la última mantención.")) {
-      printers = printers.map((p) =>
-        p.id === maintainBtn.dataset.id ? { ...p, hoursSinceMaintenance: 0, lastMaintenanceAt: new Date().toISOString() } : p
-      );
-      saveArr(STORE_KEYS.printers, printers);
-      renderPrinters();
-      renderDashboard();
+      const id = maintainBtn.dataset.id;
+      const patch = { hoursSinceMaintenance: 0, lastMaintenanceAt: new Date().toISOString() };
+      if (await dbUpdateRow("printers", id, patch)) {
+        printers = printers.map((p) => (p.id === id ? { ...p, ...patch } : p));
+        renderPrinters();
+        renderDashboard();
+      }
     }
     if (delBtn && confirm("¿Eliminar esta impresora de tu inventario?")) {
-      printers = printers.filter((x) => x.id !== delBtn.dataset.id);
-      saveArr(STORE_KEYS.printers, printers);
-      renderPrinters();
-      refreshCalcSelects();
-      renderDashboard();
+      const id = delBtn.dataset.id;
+      if (await dbDeleteRow("printers", id)) {
+        printers = printers.filter((x) => x.id !== id);
+        renderPrinters();
+        refreshCalcSelects();
+        renderDashboard();
+      }
     }
   });
 
@@ -646,7 +721,7 @@
     }
   });
 
-  materialForm.addEventListener("submit", (e) => {
+  materialForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const data = {
       id: editingMaterialId || genId(),
@@ -661,12 +736,12 @@
       notes: document.getElementById("mNotes").value.trim(),
       image: pendingMaterialImage || null,
     };
-    if (editingMaterialId) {
-      materials = materials.map((m) => (m.id === editingMaterialId ? data : m));
-    } else {
-      materials.push(data);
-    }
-    if (saveArr(STORE_KEYS.materials, materials)) {
+    const ok = editingMaterialId
+      ? await dbUpdateRow("materials", editingMaterialId, data)
+      : await dbInsertRow("materials", data);
+    if (ok) {
+      if (editingMaterialId) materials = materials.map((m) => (m.id === editingMaterialId ? data : m));
+      else materials.push(data);
       renderMaterials();
       refreshCalcSelects();
       renderDashboard();
@@ -674,7 +749,7 @@
     }
   });
 
-  materialsList.addEventListener("click", (e) => {
+  materialsList.addEventListener("click", async (e) => {
     const editBtn = e.target.closest('[data-action="edit-material"]');
     const delBtn = e.target.closest('[data-action="delete-material"]');
     if (editBtn) {
@@ -682,11 +757,13 @@
       if (m) openMaterialDialog(m);
     }
     if (delBtn && confirm("¿Eliminar este material de tu inventario?")) {
-      materials = materials.filter((x) => x.id !== delBtn.dataset.id);
-      saveArr(STORE_KEYS.materials, materials);
-      renderMaterials();
-      refreshCalcSelects();
-      renderDashboard();
+      const id = delBtn.dataset.id;
+      if (await dbDeleteRow("materials", id)) {
+        materials = materials.filter((x) => x.id !== id);
+        renderMaterials();
+        refreshCalcSelects();
+        renderDashboard();
+      }
     }
   });
 
@@ -728,7 +805,7 @@
   document.getElementById("btn-add-tool").addEventListener("click", () => openToolDialog(null));
   document.getElementById("toolCancel").addEventListener("click", () => toolDialog.close());
 
-  toolForm.addEventListener("submit", (e) => {
+  toolForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const data = {
       id: editingToolId || genId(),
@@ -737,18 +814,18 @@
       quantity: num("tQuantity"),
       notes: document.getElementById("tNotes").value.trim(),
     };
-    if (editingToolId) {
-      toolsItems = toolsItems.map((t) => (t.id === editingToolId ? data : t));
-    } else {
-      toolsItems.push(data);
-    }
-    if (saveArr(STORE_KEYS.tools, toolsItems)) {
+    const ok = editingToolId
+      ? await dbUpdateRow("tools", editingToolId, data)
+      : await dbInsertRow("tools", data);
+    if (ok) {
+      if (editingToolId) toolsItems = toolsItems.map((t) => (t.id === editingToolId ? data : t));
+      else toolsItems.push(data);
       renderTools();
       toolDialog.close();
     }
   });
 
-  toolsListRows.addEventListener("click", (e) => {
+  toolsListRows.addEventListener("click", async (e) => {
     const editBtn = e.target.closest('[data-action="edit-tool"]');
     const delBtn = e.target.closest('[data-action="delete-tool"]');
     if (editBtn) {
@@ -756,9 +833,11 @@
       if (t) openToolDialog(t);
     }
     if (delBtn && confirm("¿Eliminar esta herramienta de tu inventario?")) {
-      toolsItems = toolsItems.filter((x) => x.id !== delBtn.dataset.id);
-      saveArr(STORE_KEYS.tools, toolsItems);
-      renderTools();
+      const id = delBtn.dataset.id;
+      if (await dbDeleteRow("tools", id)) {
+        toolsItems = toolsItems.filter((x) => x.id !== id);
+        renderTools();
+      }
     }
   });
 
@@ -812,7 +891,7 @@
 
   document.getElementById("quoteCancel").addEventListener("click", () => quoteDialog.close());
 
-  quoteForm.addEventListener("submit", (e) => {
+  quoteForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = document.getElementById("qName").value.trim();
     if (!name || !currentCalc) return;
@@ -825,15 +904,15 @@
       inputs: currentCalc.inputs,
       result: currentCalc.result,
     };
-    quotes.push(quote);
-    if (saveArr(STORE_KEYS.quotes, quotes)) {
+    if (await dbInsertRow("quotes", quote)) {
+      quotes.push(quote);
       renderQuotes();
       quoteDialog.close();
       if (quoteDialogMode === "print") printQuoteDocument(quote);
     }
   });
 
-  quotesList.addEventListener("click", (e) => {
+  quotesList.addEventListener("click", async (e) => {
     const loadBtn = e.target.closest('[data-action="load-quote"]');
     const printBtn = e.target.closest('[data-action="print-quote"]');
     const delBtn = e.target.closest('[data-action="delete-quote"]');
@@ -846,15 +925,17 @@
       if (q) {
         if (!q.quoteNumber) {
           q.quoteNumber = nextQuoteNumber();
-          saveArr(STORE_KEYS.quotes, quotes);
+          await dbUpdateRow("quotes", q.id, { quoteNumber: q.quoteNumber });
         }
         printQuoteDocument(q);
       }
     }
     if (delBtn && confirm("¿Eliminar esta cotización guardada?")) {
-      quotes = quotes.filter((x) => x.id !== delBtn.dataset.id);
-      saveArr(STORE_KEYS.quotes, quotes);
-      renderQuotes();
+      const id = delBtn.dataset.id;
+      if (await dbDeleteRow("quotes", id)) {
+        quotes = quotes.filter((x) => x.id !== id);
+        renderQuotes();
+      }
     }
   });
 
@@ -885,7 +966,7 @@
   });
   document.getElementById("jobCancel").addEventListener("click", () => jobDialog.close());
 
-  jobForm.addEventListener("submit", (e) => {
+  jobForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const printer = printers.find((p) => p.id === calcPrinterSelect.value);
     const material = materials.find((m) => m.id === calcMaterialSelect.value);
@@ -912,18 +993,19 @@
       suggestedPrice: currentCalc.result.suggestedPrice,
       netProfit: currentCalc.result.netProfit,
     };
+
+    if (!(await dbInsertRow("jobs", job))) return;
     jobs.push(job);
 
-    printers = printers.map((p) => p.id === printer.id
-      ? { ...p, totalHours: (p.totalHours || 0) + printHours, hoursSinceMaintenance: (p.hoursSinceMaintenance || 0) + printHours }
-      : p);
-    materials = materials.map((m) => m.id === material.id
-      ? { ...m, stock: Math.max(0, (m.stock || 0) - weightUsed) }
-      : m);
+    const printerPatch = { totalHours: (printer.totalHours || 0) + printHours, hoursSinceMaintenance: (printer.hoursSinceMaintenance || 0) + printHours };
+    const materialPatch = { stock: Math.max(0, (material.stock || 0) - weightUsed) };
+    await Promise.all([
+      dbUpdateRow("printers", printer.id, printerPatch),
+      dbUpdateRow("materials", material.id, materialPatch),
+    ]);
+    printers = printers.map((p) => (p.id === printer.id ? { ...p, ...printerPatch } : p));
+    materials = materials.map((m) => (m.id === material.id ? { ...m, ...materialPatch } : m));
 
-    saveArr(STORE_KEYS.jobs, jobs);
-    saveArr(STORE_KEYS.printers, printers);
-    saveArr(STORE_KEYS.materials, materials);
     renderPrinters();
     renderMaterials();
     refreshCalcSelects();
@@ -932,19 +1014,27 @@
     goToTab("dashboard");
   });
 
-  function undoJobEffects(job) {
-    printers = printers.map((p) => p.id === job.printerId
-      ? { ...p, totalHours: Math.max(0, (p.totalHours || 0) - job.printHours), hoursSinceMaintenance: Math.max(0, (p.hoursSinceMaintenance || 0) - job.printHours) }
-      : p);
-    materials = materials.map((m) => m.id === job.materialId
-      ? { ...m, stock: (m.stock || 0) + job.weightUsed }
-      : m);
-    saveArr(STORE_KEYS.printers, printers);
-    saveArr(STORE_KEYS.materials, materials);
+  async function undoJobEffects(job) {
+    const printer = printers.find((p) => p.id === job.printerId);
+    const material = materials.find((m) => m.id === job.materialId);
+    const tasks = [];
+    if (printer) {
+      const patch = { totalHours: Math.max(0, (printer.totalHours || 0) - job.printHours), hoursSinceMaintenance: Math.max(0, (printer.hoursSinceMaintenance || 0) - job.printHours) };
+      tasks.push(dbUpdateRow("printers", printer.id, patch).then(() => {
+        printers = printers.map((p) => (p.id === printer.id ? { ...p, ...patch } : p));
+      }));
+    }
+    if (material) {
+      const patch = { stock: (material.stock || 0) + job.weightUsed };
+      tasks.push(dbUpdateRow("materials", material.id, patch).then(() => {
+        materials = materials.map((m) => (m.id === material.id ? { ...m, ...patch } : m));
+      }));
+    }
+    await Promise.all(tasks);
   }
 
   const jobsHistoryList = document.getElementById("jobsHistoryList");
-  jobsHistoryList.addEventListener("click", (e) => {
+  jobsHistoryList.addEventListener("click", async (e) => {
     const delBtn = e.target.closest('[data-action="delete-job"]');
     const soldBtn = e.target.closest('[data-action="mark-sold"]');
     const receiptBtn = e.target.closest('[data-action="print-receipt"]');
@@ -962,9 +1052,10 @@
     const job = jobs.find((j) => j.id === delBtn.dataset.id);
     if (!job) return;
     if (!confirm("¿Eliminar este trabajo del historial? Esto también devuelve el stock de material y resta las horas a la impresora.")) return;
-    undoJobEffects(job);
-    jobs = jobs.filter((j) => j.id !== job.id);
-    saveArr(STORE_KEYS.jobs, jobs);
+    await undoJobEffects(job);
+    if (await dbDeleteRow("jobs", job.id)) {
+      jobs = jobs.filter((j) => j.id !== job.id);
+    }
     renderPrinters();
     renderMaterials();
     refreshCalcSelects();
@@ -986,7 +1077,7 @@
   }
   document.getElementById("saleCancel").addEventListener("click", () => saleDialog.close());
 
-  saleForm.addEventListener("submit", (e) => {
+  saleForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!payingJobId) return;
     const sale = {
@@ -996,10 +1087,11 @@
       paymentMethod: document.getElementById("sPaymentMethod").value,
       receiptNumber: jobs.filter((j) => j.sale).length + 1,
     };
-    jobs = jobs.map((j) => (j.id === payingJobId ? { ...j, sale } : j));
-    saveArr(STORE_KEYS.jobs, jobs);
-    renderDashboard();
-    saleDialog.close();
+    if (await dbUpdateRow("jobs", payingJobId, { sale })) {
+      jobs = jobs.map((j) => (j.id === payingJobId ? { ...j, sale } : j));
+      renderDashboard();
+      saleDialog.close();
+    }
   });
 
   function printReceipt(job) {
@@ -1076,7 +1168,7 @@
     // Printer usage + maintenance
     const printerUsageList = document.getElementById("printerUsageList");
     printerUsageList.innerHTML = printers.map((p) => {
-      const lifespan = Math.max(p.lifespan_hours || 1, 1);
+      const lifespan = Math.max(p.lifespanHours || 1, 1);
       const interval = Math.max(p.maintenanceIntervalHours || 1, 1);
       const totalH = p.totalHours || 0;
       const sinceMaint = p.hoursSinceMaintenance || 0;
@@ -1137,16 +1229,17 @@
     `).join("");
   }
 
-  document.getElementById("printerUsageList").addEventListener("click", (e) => {
+  document.getElementById("printerUsageList").addEventListener("click", async (e) => {
     const maintainBtn = e.target.closest('[data-action="maintain-printer"]');
     if (!maintainBtn) return;
     if (!confirm("¿Registrar que acabas de hacer mantención a esta impresora? Esto pone en cero las horas acumuladas desde la última mantención.")) return;
-    printers = printers.map((p) =>
-      p.id === maintainBtn.dataset.id ? { ...p, hoursSinceMaintenance: 0, lastMaintenanceAt: new Date().toISOString() } : p
-    );
-    saveArr(STORE_KEYS.printers, printers);
-    renderPrinters();
-    renderDashboard();
+    const id = maintainBtn.dataset.id;
+    const patch = { hoursSinceMaintenance: 0, lastMaintenanceAt: new Date().toISOString() };
+    if (await dbUpdateRow("printers", id, patch)) {
+      printers = printers.map((p) => (p.id === id ? { ...p, ...patch } : p));
+      renderPrinters();
+      renderDashboard();
+    }
   });
 
   // ---------- Print a client-facing quote ----------
@@ -1199,16 +1292,18 @@
   });
   document.getElementById("shopCancel").addEventListener("click", () => shopDialog.close());
 
-  shopForm.addEventListener("submit", (e) => {
+  shopForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    shopSettings = {
+    const data = {
       name: document.getElementById("shopName").value.trim(),
       phone: document.getElementById("shopPhone").value.trim(),
       contact: document.getElementById("shopContact").value.trim(),
       validityDays: num("shopValidityDays") || 15,
     };
-    saveShopSettings();
-    shopDialog.close();
+    if (await dbUpdateRow("shop_settings", 1, data)) {
+      shopSettings = data;
+      shopDialog.close();
+    }
   });
 
   // ---------- Data backup (export / import / clear) ----------
@@ -1220,7 +1315,7 @@
     const payload = {
       exportedAt: new Date().toISOString(),
       app: "Taller3D",
-      version: 1,
+      version: 2,
       printers, materials, tools: toolsItems, quotes, jobs,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -1241,20 +1336,24 @@
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const payload = JSON.parse(reader.result);
-        if (!confirm("Esto reemplazará tus impresoras, materiales, herramientas, cotizaciones y el historial de trabajos actuales en este navegador por los del archivo. ¿Continuar?")) return;
-        printers = Array.isArray(payload.printers) ? payload.printers : [];
-        materials = Array.isArray(payload.materials) ? payload.materials : [];
-        toolsItems = Array.isArray(payload.tools) ? payload.tools : [];
-        quotes = Array.isArray(payload.quotes) ? payload.quotes : [];
-        jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
-        saveArr(STORE_KEYS.printers, printers);
-        saveArr(STORE_KEYS.materials, materials);
-        saveArr(STORE_KEYS.tools, toolsItems);
-        saveArr(STORE_KEYS.quotes, quotes);
-        saveArr(STORE_KEYS.jobs, jobs);
+        if (!confirm("Esto reemplazará TODOS tus datos en la base de datos (impresoras, materiales, herramientas, cotizaciones y trabajos) por los del archivo. Esto afecta a todos los que usan esta app, en cualquier dispositivo. ¿Continuar?")) return;
+        const newPrinters = Array.isArray(payload.printers) ? payload.printers : [];
+        const newMaterials = Array.isArray(payload.materials) ? payload.materials : [];
+        const newTools = Array.isArray(payload.tools) ? payload.tools : [];
+        const newQuotes = Array.isArray(payload.quotes) ? payload.quotes : [];
+        const newJobs = Array.isArray(payload.jobs) ? payload.jobs : [];
+        await Promise.all([
+          dbDeleteAll("printers"), dbDeleteAll("materials"), dbDeleteAll("tools"),
+          dbDeleteAll("quotes"), dbDeleteAll("jobs"),
+        ]);
+        await Promise.all([
+          dbBulkInsert("printers", newPrinters), dbBulkInsert("materials", newMaterials),
+          dbBulkInsert("tools", newTools), dbBulkInsert("quotes", newQuotes), dbBulkInsert("jobs", newJobs),
+        ]);
+        printers = newPrinters; materials = newMaterials; toolsItems = newTools; quotes = newQuotes; jobs = newJobs;
         renderPrinters();
         renderMaterials();
         renderTools();
@@ -1279,7 +1378,7 @@
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const payload = JSON.parse(reader.result);
         const incomingPrinters = (Array.isArray(payload.printers) ? payload.printers : []).map((p) => ({ ...p, id: genId() }));
@@ -1290,20 +1389,24 @@
           alert("El archivo no tiene impresoras, materiales ni herramientas para agregar.");
           return;
         }
-        if (!confirm(`Esto agregará ${incomingPrinters.length} impresora(s), ${incomingMaterials.length} material(es) y ${incomingTools.length} herramienta(s) a lo que ya tienes guardado. No se borra nada existente. ¿Continuar?`)) return;
-        printers = printers.concat(incomingPrinters);
-        materials = materials.concat(incomingMaterials);
-        toolsItems = toolsItems.concat(incomingTools);
-        saveArr(STORE_KEYS.printers, printers);
-        saveArr(STORE_KEYS.materials, materials);
-        saveArr(STORE_KEYS.tools, toolsItems);
-        renderPrinters();
-        renderMaterials();
-        renderTools();
-        renderDashboard();
-        refreshCalcSelects();
-        dataDialog.close();
-        alert("Datos agregados correctamente.");
+        if (!confirm(`Esto agregará ${incomingPrinters.length} impresora(s), ${incomingMaterials.length} material(es) y ${incomingTools.length} herramienta(s) a la base de datos. No se borra nada existente. ¿Continuar?`)) return;
+        const ok = await Promise.all([
+          dbBulkInsert("printers", incomingPrinters),
+          dbBulkInsert("materials", incomingMaterials),
+          dbBulkInsert("tools", incomingTools),
+        ]);
+        if (ok.every(Boolean)) {
+          printers = printers.concat(incomingPrinters);
+          materials = materials.concat(incomingMaterials);
+          toolsItems = toolsItems.concat(incomingTools);
+          renderPrinters();
+          renderMaterials();
+          renderTools();
+          renderDashboard();
+          refreshCalcSelects();
+          dataDialog.close();
+          alert("Datos agregados correctamente.");
+        }
       } catch (err) {
         console.error(err);
         alert("El archivo no parece un respaldo válido de Taller3D.");
@@ -1313,14 +1416,13 @@
     importMergeFileInput.value = "";
   });
 
-  document.getElementById("btn-clear-data").addEventListener("click", () => {
-    if (!confirm("Esto borra impresoras, materiales, herramientas, cotizaciones y el historial de trabajos de este navegador, sin poder deshacerlo. ¿Continuar?")) return;
+  document.getElementById("btn-clear-data").addEventListener("click", async () => {
+    if (!confirm("Esto borra impresoras, materiales, herramientas, cotizaciones y el historial de trabajos de la base de datos, para TODOS los dispositivos, sin poder deshacerlo. ¿Continuar?")) return;
+    await Promise.all([
+      dbDeleteAll("printers"), dbDeleteAll("materials"), dbDeleteAll("tools"),
+      dbDeleteAll("quotes"), dbDeleteAll("jobs"),
+    ]);
     printers = []; materials = []; toolsItems = []; quotes = []; jobs = [];
-    saveArr(STORE_KEYS.printers, printers);
-    saveArr(STORE_KEYS.materials, materials);
-    saveArr(STORE_KEYS.tools, toolsItems);
-    saveArr(STORE_KEYS.quotes, quotes);
-    saveArr(STORE_KEYS.jobs, jobs);
     renderPrinters();
     renderMaterials();
     renderTools();
@@ -1330,13 +1432,29 @@
     dataDialog.close();
   });
 
-  // ---------- Init ----------
-  applyMaterialType();
-  calculate();
-  renderPrinters();
-  renderMaterials();
-  renderTools();
-  renderQuotes();
-  refreshCalcSelects();
-  renderDashboard();
+  // ---------- Init: load everything from Supabase, then render ----------
+  async function loadAllData() {
+    const [p, m, t, q, j, shopRes] = await Promise.all([
+      dbFetchAll("printers"),
+      dbFetchAll("materials"),
+      dbFetchAll("tools"),
+      dbFetchAll("quotes"),
+      dbFetchAll("jobs"),
+      sb.from("shop_settings").select("*").eq("id", 1).single(),
+    ]);
+    printers = p; materials = m; toolsItems = t; quotes = q; jobs = j;
+    shopSettings = shopRes.data ? objFromDb(shopRes.data) : {};
+
+    applyMaterialType();
+    calculate();
+    renderPrinters();
+    renderMaterials();
+    renderTools();
+    renderQuotes();
+    refreshCalcSelects();
+    renderDashboard();
+  }
+
+  loadAllData();
+  } // end initApp
 })();

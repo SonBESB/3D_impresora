@@ -428,6 +428,30 @@ dialog::backdrop { background: rgba(10, 14, 20, 0.5); }
 
 .maintenance-note { font-size: 0.78rem; color: var(--text-muted); background: var(--field-bg); border-radius: 8px; padding: 0.55rem 0.7rem; }
 
+/* Lock screen */
+.lock-screen {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--bg); z-index: 1000; padding: 1.5rem;
+}
+.lock-screen[hidden] { display: none; }
+.lock-card {
+  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 16px;
+  box-shadow: var(--shadow); padding: 2rem 1.8rem; width: 100%; max-width: 340px;
+  display: flex; flex-direction: column; gap: 0.9rem; text-align: center;
+}
+.lock-card .eyebrow {
+  font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.72rem; letter-spacing: 0.11em;
+  text-transform: uppercase; color: var(--accent-2);
+}
+.lock-card h1 { margin: 0; font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 1.8rem; }
+.lock-card p { margin: 0; color: var(--text-muted); font-size: 0.9rem; }
+.lock-card input {
+  font-family: "IBM Plex Sans", sans-serif; font-size: 1rem; padding: 0.65rem 0.8rem;
+  border-radius: 8px; border: 1px solid var(--field-border); background: var(--field-bg); color: var(--text); text-align: center;
+}
+.lock-card .btn { width: 100%; }
+.lock-error { color: var(--status-critical) !important; font-size: 0.82rem !important; }
+
 /* Print sheet: hidden on screen, shown only when printing */
 .print-sheet { display: none; }
 

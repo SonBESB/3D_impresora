@@ -68,18 +68,27 @@ con capturas reales de cada pantalla.
 
 ## Cómo guarda tus datos
 
-Esta versión **no tiene servidor ni base de datos en la nube**: todo
-(impresoras, materiales, herramientas, cotizaciones) se guarda en el
-`localStorage` del navegador que estés usando. Esto significa:
+Impresoras, materiales, herramientas, cotizaciones e historial de
+trabajos se guardan en una base de datos en la nube (Supabase), **compartida
+entre todos los dispositivos** que entren con la clave de acceso. Esto
+significa:
 
-- Tus datos **no se sincronizan** entre computadores ni navegadores.
-- Si limpias los datos del sitio en el navegador, los pierdes.
-- Usa el botón ⚙ (arriba a la derecha) → **Exportar datos** para
-  descargar un respaldo en JSON, y **Importar datos** para cargarlo de
-  vuelta (en el mismo navegador o en otro computador).
+- Lo que agregas o modificas desde un computador o celular aparece de
+  inmediato en cualquier otro dispositivo que abra la app.
+- La app pide una **clave de acceso** la primera vez que se abre en cada
+  dispositivo (se recuerda después, en ese navegador).
+- Requiere conexión a internet para funcionar — no es una app offline.
+- Usa el botón ⚙ (arriba a la derecha) → **Exportar datos** para tener
+  además tu propia copia de respaldo en un archivo JSON, y las opciones
+  de **importar** para restaurarla o combinarla si lo necesitas.
 
-Las fotos de impresoras se comprimen y se guardan como imagen embebida
-junto con el resto de los datos — no se suben a ningún servidor.
+Nota de seguridad: la clave de acceso es una protección simple pensada
+para un taller pequeño, no un sistema de autenticación completo. No
+compartas el enlace ni la clave fuera del círculo de confianza del
+taller.
+
+Las fotos de impresoras y materiales se comprimen en el navegador antes
+de guardarse, para no ocupar demasiado espacio.
 
 ## Tema claro/oscuro
 
