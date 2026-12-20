@@ -160,6 +160,7 @@ a { color: var(--accent-2); }
   display: inline-block; width: 0.45rem; height: 0.45rem; border-radius: 999px;
   background: var(--status-critical); margin-left: 0.35rem; vertical-align: middle;
 }
+.tab-dot[hidden] { display: none; }
 
 .icon-controls { display: flex; gap: 0.4rem; }
 
