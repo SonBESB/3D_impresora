@@ -532,7 +532,7 @@
     materialsEmpty.hidden = materials.length > 0;
     materialsList.innerHTML = materials.map((m) => `
       <div class="list-row" data-id="${escapeHtml(m.id)}">
-        <div class="swatch" style="background:${escapeHtml(m.colorSwatch || "#cccccc")}"></div>
+        ${m.image ? `<img class="swatch material-photo" src="${m.image}" alt="">` : `<div class="swatch" style="background:${escapeHtml(m.colorSwatch || "#cccccc")}"></div>`}
         <div class="info">
           <h3>${escapeHtml(m.material || "Material")} ${m.colorName ? "— " + escapeHtml(m.colorName) : ""}</h3>
           <div class="meta">${escapeHtml(m.brand || "Sin marca")} · ${m.type === "resina" ? "Resina" : "Filamento"}</div>
@@ -556,8 +556,11 @@
   }
   document.getElementById("mType").addEventListener("change", applyMaterialDialogType);
 
+  let pendingMaterialImage = null;
+
   function openMaterialDialog(material) {
     editingMaterialId = material ? material.id : null;
+    pendingMaterialImage = material ? material.image || null : null;
     document.getElementById("materialDialogTitle").textContent = material ? "Editar material" : "Nuevo material";
     document.getElementById("mType").value = material?.type || "filamento";
     document.getElementById("mMaterial").value = material?.material || "";
@@ -567,12 +570,26 @@
     document.getElementById("mStock").value = material?.stock ?? 1000;
     document.getElementById("mPrice").value = material?.price ?? 12000;
     document.getElementById("mNotes").value = material?.notes || "";
+    document.getElementById("mImageInput").value = "";
+    renderImagePreview("mImagePreview", pendingMaterialImage);
     applyMaterialDialogType();
     materialDialog.showModal();
   }
 
   document.getElementById("btn-add-material").addEventListener("click", () => openMaterialDialog(null));
   document.getElementById("materialCancel").addEventListener("click", () => materialDialog.close());
+
+  document.getElementById("mImageInput").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      pendingMaterialImage = await compressImage(file, 480, 0.72);
+      renderImagePreview("mImagePreview", pendingMaterialImage);
+    } catch (err) {
+      console.error(err);
+      alert("No se pudo procesar la imagen. Intenta con otra foto (JPG, PNG o WebP).");
+    }
+  });
 
   materialForm.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -586,6 +603,7 @@
       stock: num("mStock"),
       price: num("mPrice"),
       notes: document.getElementById("mNotes").value.trim(),
+      image: pendingMaterialImage || null,
     };
     if (editingMaterialId) {
       materials = materials.map((m) => (m.id === editingMaterialId ? data : m));
@@ -1046,6 +1064,47 @@
     };
     reader.readAsText(file);
     importFileInput.value = "";
+  });
+
+  const importMergeFileInput = document.getElementById("importMergeFileInput");
+  document.getElementById("btn-import-merge-data").addEventListener("click", () => importMergeFileInput.click());
+
+  importMergeFileInput.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const payload = JSON.parse(reader.result);
+        const incomingPrinters = (Array.isArray(payload.printers) ? payload.printers : []).map((p) => ({ ...p, id: genId() }));
+        const incomingMaterials = (Array.isArray(payload.materials) ? payload.materials : []).map((m) => ({ ...m, id: genId() }));
+        const incomingTools = (Array.isArray(payload.tools) ? payload.tools : []).map((t) => ({ ...t, id: genId() }));
+        const total = incomingPrinters.length + incomingMaterials.length + incomingTools.length;
+        if (total === 0) {
+          alert("El archivo no tiene impresoras, materiales ni herramientas para agregar.");
+          return;
+        }
+        if (!confirm(`Esto agregará ${incomingPrinters.length} impresora(s), ${incomingMaterials.length} material(es) y ${incomingTools.length} herramienta(s) a lo que ya tienes guardado. No se borra nada existente. ¿Continuar?`)) return;
+        printers = printers.concat(incomingPrinters);
+        materials = materials.concat(incomingMaterials);
+        toolsItems = toolsItems.concat(incomingTools);
+        saveArr(STORE_KEYS.printers, printers);
+        saveArr(STORE_KEYS.materials, materials);
+        saveArr(STORE_KEYS.tools, toolsItems);
+        renderPrinters();
+        renderMaterials();
+        renderTools();
+        renderDashboard();
+        refreshCalcSelects();
+        dataDialog.close();
+        alert("Datos agregados correctamente.");
+      } catch (err) {
+        console.error(err);
+        alert("El archivo no parece un respaldo válido de Taller3D.");
+      }
+    };
+    reader.readAsText(file);
+    importMergeFileInput.value = "";
   });
 
   document.getElementById("btn-clear-data").addEventListener("click", () => {

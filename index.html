@@ -480,6 +480,14 @@
       Notas
       <textarea id="mNotes" placeholder="Temperatura de impresión, proveedor, etc."></textarea>
     </label>
+    <label>
+      Foto del rollo (opcional)
+      <div class="image-field">
+        <div class="image-preview" id="mImagePreview">sin foto</div>
+        <input type="file" id="mImageInput" accept="image/*">
+      </div>
+      <small>La foto se guarda comprimida en este navegador (no sube a ningún servidor).</small>
+    </label>
     <div class="dialog-actions">
       <button type="button" class="btn" id="materialCancel">Cancelar</button>
       <button type="submit" class="btn btn-primary">Guardar</button>
@@ -566,9 +574,12 @@
     <p class="inline-note">Tus impresoras, materiales, herramientas, cotizaciones y el historial de trabajos se guardan solo en este navegador. Exporta un archivo para respaldarlos o pasarlos a otro computador.</p>
     <div class="actions">
       <button type="button" class="btn btn-primary" id="btn-export-data">Exportar datos (.json)</button>
-      <button type="button" class="btn" id="btn-import-data">Importar datos</button>
+      <button type="button" class="btn" id="btn-import-merge-data">Importar y agregar</button>
+      <button type="button" class="btn" id="btn-import-data">Importar y reemplazar todo</button>
       <input type="file" id="importFileInput" accept="application/json" hidden>
+      <input type="file" id="importMergeFileInput" accept="application/json" hidden>
     </div>
+    <p class="inline-note">"Importar y agregar" suma lo que traiga el archivo a lo que ya tienes (útil para cargar una lista de materiales sin perder tus impresoras). "Importar y reemplazar todo" borra lo actual y lo cambia por el archivo.</p>
     <div class="actions">
       <button type="button" class="btn btn-danger-ghost" id="btn-clear-data">Borrar todos los datos de este navegador</button>
     </div>
