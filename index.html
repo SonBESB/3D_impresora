@@ -26,6 +26,7 @@
         <button class="tab-btn" data-tab="quotes" role="tab" aria-selected="false">Cotizaciones</button>
       </nav>
       <div class="icon-controls">
+        <button class="btn btn-icon" id="btn-shop-settings" title="Datos de tu taller (para las cotizaciones)" aria-label="Datos de tu taller">🏪</button>
         <button class="btn btn-icon" id="btn-theme-toggle" title="Cambiar tema" aria-label="Cambiar tema claro/oscuro">🌙</button>
         <button class="btn btn-icon" id="btn-data-menu" title="Copia de seguridad de tus datos" aria-label="Exportar o importar datos">⚙</button>
       </div>
@@ -184,6 +185,16 @@
               <small>Ej: Mercado Libre, ferias online. Déjalo en 0 si vendes directo.</small>
             </label>
           </div>
+          <label>
+            Redondear precio final a
+            <select id="roundTo">
+              <option value="0">Sin redondeo</option>
+              <option value="100">$100 más cercano</option>
+              <option value="500">$500 más cercano</option>
+              <option value="1000" selected>$1.000 más cercano</option>
+            </select>
+            <small>Siempre redondea hacia arriba (ej: $12.393 → $13.000), para no perder margen.</small>
+          </label>
         </fieldset>
 
         <div class="actions">
@@ -577,14 +588,18 @@
 <!-- ===== DIALOG: SAVE QUOTE ===== -->
 <dialog id="quoteDialog">
   <form class="dialog-inner" id="quoteForm">
-    <h2>Guardar cotización</h2>
+    <h2 id="quoteDialogTitle">Guardar cotización</h2>
     <label>
       Nombre de la cotización
       <input type="text" id="qName" placeholder="Ej: 3x Soporte celular para Juan" required>
     </label>
+    <label>
+      Cliente (opcional)
+      <input type="text" id="qClient" placeholder="Nombre del cliente, para la cotización impresa">
+    </label>
     <div class="dialog-actions">
       <button type="button" class="btn" id="quoteCancel">Cancelar</button>
-      <button type="submit" class="btn btn-primary">Guardar</button>
+      <button type="submit" class="btn btn-primary" id="quoteSubmitBtn">Guardar</button>
     </div>
   </form>
 </dialog>
@@ -642,6 +657,34 @@
     <div class="dialog-actions">
       <button type="button" class="btn" id="saleCancel">Cancelar</button>
       <button type="submit" class="btn btn-primary">Registrar venta</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ===== DIALOG: SHOP SETTINGS ===== -->
+<dialog id="shopDialog">
+  <form class="dialog-inner" id="shopForm">
+    <h2>Datos de tu taller</h2>
+    <p class="inline-note">Aparecen en el encabezado de las cotizaciones que generes para tus clientes.</p>
+    <label>
+      Nombre del taller
+      <input type="text" id="shopName" placeholder="Ej: Taller3D de Benjamín">
+    </label>
+    <label>
+      Teléfono / WhatsApp (opcional)
+      <input type="text" id="shopPhone" placeholder="Ej: +56 9 1234 5678">
+    </label>
+    <label>
+      Email o Instagram (opcional)
+      <input type="text" id="shopContact" placeholder="Ej: @mitaller3d">
+    </label>
+    <label>
+      Cotización válida por (días)
+      <input type="number" id="shopValidityDays" min="1" step="1" value="15">
+    </label>
+    <div class="dialog-actions">
+      <button type="button" class="btn" id="shopCancel">Cerrar</button>
+      <button type="submit" class="btn btn-primary">Guardar</button>
     </div>
   </form>
 </dialog>

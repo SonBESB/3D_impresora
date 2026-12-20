@@ -21,6 +21,8 @@
     quotes: "taller3d_quotes",
     jobs: "taller3d_jobs",
     theme: "taller3d_theme",
+    quoteCounter: "taller3d_quote_counter",
+    shopSettings: "taller3d_shop_settings",
   };
 
   function loadArr(key) {
@@ -49,6 +51,19 @@
   let toolsItems = loadArr(STORE_KEYS.tools);
   let quotes = loadArr(STORE_KEYS.quotes);
   let jobs = loadArr(STORE_KEYS.jobs);
+
+  let quoteCounter = parseInt(localStorage.getItem(STORE_KEYS.quoteCounter) || "0", 10) || 0;
+  function nextQuoteNumber() {
+    quoteCounter += 1;
+    try { localStorage.setItem(STORE_KEYS.quoteCounter, String(quoteCounter)); } catch (e) { console.error(e); }
+    return quoteCounter;
+  }
+
+  let shopSettings = {};
+  try { shopSettings = JSON.parse(localStorage.getItem(STORE_KEYS.shopSettings) || "{}"); } catch (e) { shopSettings = {}; }
+  function saveShopSettings() {
+    try { localStorage.setItem(STORE_KEYS.shopSettings, JSON.stringify(shopSettings)); } catch (e) { console.error(e); }
+  }
 
   function formatHours(h) {
     const n = Number.isFinite(h) ? h : 0;
@@ -105,7 +120,7 @@
     "printHours", "printMinutes", "printerPower", "electricityRate",
     "printerCost", "printerLifespan", "maintenanceMonthly", "monthlyHours",
     "laborHours", "laborRate", "failureRate", "extraCosts",
-    "marginPercent", "platformFee",
+    "marginPercent", "platformFee", "roundTo",
   ];
 
   const form = document.getElementById("calc-form");
@@ -147,6 +162,7 @@
     const extraCosts = parseFloat(inputs.extraCosts) || 0;
     const marginPercent = parseFloat(inputs.marginPercent) || 0;
     const platformFee = Math.min(parseFloat(inputs.platformFee) || 0, 90);
+    const roundTo = parseFloat(inputs.roundTo) || 0;
     const isResin = inputs.materialType === "resina";
 
     const materialCost = (filamentWeight * (1 + wastePercent / 100) / 1000) * filamentPrice;
@@ -160,8 +176,9 @@
     const totalCost = failureAdjustedCost + extraCosts;
 
     const priceBeforeFee = totalCost * (1 + marginPercent / 100);
-    const suggestedPrice = platformFee > 0 ? priceBeforeFee / (1 - platformFee / 100) : priceBeforeFee;
-    const platformFeeAmount = suggestedPrice - priceBeforeFee;
+    let suggestedPrice = platformFee > 0 ? priceBeforeFee / (1 - platformFee / 100) : priceBeforeFee;
+    if (roundTo > 0) suggestedPrice = Math.ceil(suggestedPrice / roundTo) * roundTo;
+    const platformFeeAmount = suggestedPrice * (platformFee / 100);
     const netProfit = suggestedPrice - totalCost - platformFeeAmount;
     const profitPerHour = printHours > 0 ? netProfit / printHours : 0;
     const pricePerUnit = filamentWeight > 0 ? suggestedPrice / filamentWeight : 0;
@@ -772,20 +789,47 @@
     `).join("");
   }
 
+  let quoteDialogMode = "save";
+
   document.getElementById("btn-save-quote").addEventListener("click", () => {
+    quoteDialogMode = "save";
+    document.getElementById("quoteDialogTitle").textContent = "Guardar cotización";
+    document.getElementById("quoteSubmitBtn").textContent = "Guardar";
     document.getElementById("qName").value = currentCalc?.inputs.projectName || "";
+    document.getElementById("qClient").value = "";
     quoteDialog.showModal();
   });
+
+  document.getElementById("btn-print-quote").addEventListener("click", () => {
+    if (!currentCalc) return;
+    quoteDialogMode = "print";
+    document.getElementById("quoteDialogTitle").textContent = "Cotización para cliente";
+    document.getElementById("quoteSubmitBtn").textContent = "Generar cotización";
+    document.getElementById("qName").value = currentCalc.inputs.projectName || "";
+    document.getElementById("qClient").value = "";
+    quoteDialog.showModal();
+  });
+
   document.getElementById("quoteCancel").addEventListener("click", () => quoteDialog.close());
 
   quoteForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const name = document.getElementById("qName").value.trim();
     if (!name || !currentCalc) return;
-    quotes.push({ id: genId(), name, createdAt: new Date().toISOString(), inputs: currentCalc.inputs, result: currentCalc.result });
+    const quote = {
+      id: genId(),
+      name,
+      clientName: document.getElementById("qClient").value.trim(),
+      quoteNumber: nextQuoteNumber(),
+      createdAt: new Date().toISOString(),
+      inputs: currentCalc.inputs,
+      result: currentCalc.result,
+    };
+    quotes.push(quote);
     if (saveArr(STORE_KEYS.quotes, quotes)) {
       renderQuotes();
       quoteDialog.close();
+      if (quoteDialogMode === "print") printQuoteDocument(quote);
     }
   });
 
@@ -799,7 +843,13 @@
     }
     if (printBtn) {
       const q = quotes.find((x) => x.id === printBtn.dataset.id);
-      if (q) printQuote(q.inputs, q.result);
+      if (q) {
+        if (!q.quoteNumber) {
+          q.quoteNumber = nextQuoteNumber();
+          saveArr(STORE_KEYS.quotes, quotes);
+        }
+        printQuoteDocument(q);
+      }
     }
     if (delBtn && confirm("¿Eliminar esta cotización guardada?")) {
       quotes = quotes.filter((x) => x.id !== delBtn.dataset.id);
@@ -1102,25 +1152,31 @@
   // ---------- Print a client-facing quote ----------
   const printSheet = document.getElementById("printSheet");
 
-  function printQuote(inputs, result) {
-    const today = new Date().toLocaleDateString("es-CL");
+  function printQuoteDocument(quote) {
+    const { inputs, result } = quote;
+    const issuedDate = new Date(quote.createdAt);
+    const today = issuedDate.toLocaleDateString("es-CL");
+    const validityDays = shopSettings.validityDays || 15;
+    const validUntil = new Date(issuedDate.getTime() + validityDays * 24 * 60 * 60 * 1000).toLocaleDateString("es-CL");
     const unitLabel = result.isResin ? "ml" : "g";
+    const detail = `${result.isResin ? "Resina" : "Filamento"} · ${inputs.filamentWeight} ${unitLabel} · ${result.printHours.toFixed(1)} h de impresión`;
+    const footerParts = [shopSettings.phone, shopSettings.contact].filter(Boolean);
+
     printSheet.innerHTML = `
-      <h1>${escapeHtml(inputs.projectName || "Cotización de impresión 3D")}</h1>
-      <div class="print-meta">Cotización generada el ${today} · Taller3D</div>
+      <div class="print-quote-number">Cotización N° ${quote.quoteNumber || "—"}</div>
+      <h1>${escapeHtml(shopSettings.name || "Cotización")}</h1>
+      <div class="print-meta">
+        Emitida el ${today} · Válida hasta ${validUntil}
+        ${quote.clientName ? `<br>Cliente: ${escapeHtml(quote.clientName)}` : ""}
+      </div>
       <table>
-        <tr><td>Tiempo de impresión</td><td>${result.printHours.toFixed(1)} h</td></tr>
-        <tr><td>Material</td><td>${result.isResin ? "Resina" : "Filamento"} — ${inputs.filamentWeight} ${unitLabel}</td></tr>
+        <tr>
+          <td>${escapeHtml(quote.name)}<span class="print-detail">${escapeHtml(detail)}</span></td>
+          <td>${clpUnit(result.suggestedPrice)}</td>
+        </tr>
       </table>
-      <table>
-        <tr><td>Material + merma</td><td>${clpUnit(result.materialCost)}</td></tr>
-        <tr><td>Electricidad</td><td>${clpUnit(result.electricityCost)}</td></tr>
-        <tr><td>Depreciación de impresora</td><td>${clpUnit(result.depreciationCost)}</td></tr>
-        <tr><td>Mantención</td><td>${clpUnit(result.maintenanceCost)}</td></tr>
-        <tr><td>Mano de obra</td><td>${clpUnit(result.laborCost)}</td></tr>
-        <tr><td>Embalaje / envío / otros</td><td>${clpUnit(result.extraCosts)}</td></tr>
-      </table>
-      <div class="print-total"><span>Precio total</span><span>${clpUnit(result.suggestedPrice)}</span></div>
+      <div class="print-total"><span>Total</span><span>${clpUnit(result.suggestedPrice)}</span></div>
+      ${footerParts.length ? `<div class="print-footer">${footerParts.map(escapeHtml).join(" · ")}</div>` : ""}
     `;
     printSheet.classList.add("active");
     window.print();
@@ -1130,8 +1186,29 @@
     printSheet.classList.remove("active");
   });
 
-  document.getElementById("btn-print-quote").addEventListener("click", () => {
-    if (currentCalc) printQuote(currentCalc.inputs, currentCalc.result);
+  // ---------- Shop settings (para el encabezado de las cotizaciones) ----------
+  const shopDialog = document.getElementById("shopDialog");
+  const shopForm = document.getElementById("shopForm");
+
+  document.getElementById("btn-shop-settings").addEventListener("click", () => {
+    document.getElementById("shopName").value = shopSettings.name || "";
+    document.getElementById("shopPhone").value = shopSettings.phone || "";
+    document.getElementById("shopContact").value = shopSettings.contact || "";
+    document.getElementById("shopValidityDays").value = shopSettings.validityDays || 15;
+    shopDialog.showModal();
+  });
+  document.getElementById("shopCancel").addEventListener("click", () => shopDialog.close());
+
+  shopForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    shopSettings = {
+      name: document.getElementById("shopName").value.trim(),
+      phone: document.getElementById("shopPhone").value.trim(),
+      contact: document.getElementById("shopContact").value.trim(),
+      validityDays: num("shopValidityDays") || 15,
+    };
+    saveShopSettings();
+    shopDialog.close();
   });
 
   // ---------- Data backup (export / import / clear) ----------

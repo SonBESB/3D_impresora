@@ -441,4 +441,7 @@ dialog::backdrop { background: rgba(10, 14, 20, 0.5); }
   .print-sheet td { padding: 0.35rem 0; border-bottom: 1px solid #ddd; font-size: 0.92rem; }
   .print-sheet td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   .print-sheet .print-total { font-size: 1.3rem; font-weight: 700; border-top: 2px solid #111; padding-top: 0.6rem; margin-top: 0.4rem; display: flex; justify-content: space-between; }
+  .print-sheet .print-quote-number { font-size: 0.8rem; color: #777; margin-bottom: 0.3rem; }
+  .print-sheet .print-detail { display: block; color: #777; font-size: 0.78rem; margin-top: 0.15rem; }
+  .print-sheet .print-footer { margin-top: 1.6rem; padding-top: 0.8rem; border-top: 1px solid #ddd; font-size: 0.78rem; color: #666; }
 }

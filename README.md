@@ -43,11 +43,19 @@ con capturas reales de cada pantalla.
   con un punto en las pestañas cuando el stock cae bajo tu umbral).
 - **Herramientas y accesorios**: lo que usas junto a la impresora
   (espátulas, boquillas de repuesto, guantes, etc.).
-- **Cotizaciones**: guarda cualquier cálculo con un nombre, para llevar
-  un historial de precios ya cotizados. Desde ahí puedes volver a
-  cargarlo en la calculadora o generar una **cotización imprimible**
-  (hoja limpia en PDF/papel, pensada para mostrarle al cliente) con el
-  botón "Imprimir" o "Cotización para cliente".
+- **Cotizaciones**: el botón **"Cotización para cliente"** genera y
+  guarda automáticamente una cotización numerada, con un formato
+  pensado para el cliente (sin mostrarle tu desglose interno de
+  costos): nombre de tu taller, número correlativo, fecha de emisión y
+  de vencimiento, cliente (opcional) y el total. Configura los datos de
+  tu taller con el botón 🏪 (arriba a la derecha). Todas las
+  cotizaciones generadas o guardadas con "Guardar cotización" quedan en
+  el historial de esta pestaña — puedes volver a cargarlas en la
+  calculadora, reimprimirlas o eliminarlas.
+- **Redondeo de precio**: en "8. Precio de venta" puedes pedir que el
+  precio final se redondee hacia arriba a $100, $500 o $1.000 más
+  cercano (ej: $12.393 → $13.000 con redondeo a $1.000), para cobrar
+  siempre un número cerrado sin perder margen.
 - **Registrar trabajo realizado**: cuando una impresión fue real (no
   solo un cálculo), este botón en la calculadora descuenta el material
   usado del stock y suma las horas a la impresora elegida — así el
