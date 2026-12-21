@@ -1453,6 +1453,51 @@
     renderQuotes();
     refreshCalcSelects();
     renderDashboard();
+
+    await offerLegacyRecovery();
+  }
+
+  // ---------- Recuperar cotizaciones/trabajos guardados en este navegador antes de pasar a la nube ----------
+  const LEGACY_KEYS = { quotes: "taller3d_quotes", jobs: "taller3d_jobs" };
+  const LEGACY_MIGRATED_KEY = "taller3d_legacy_migrated_v1";
+
+  async function offerLegacyRecovery() {
+    try {
+      if (localStorage.getItem(LEGACY_MIGRATED_KEY) === "1") return;
+    } catch (e) { return; }
+
+    let legacyQuotes = [];
+    let legacyJobs = [];
+    try { legacyQuotes = JSON.parse(localStorage.getItem(LEGACY_KEYS.quotes) || "[]"); } catch (e) { /* ignore */ }
+    try { legacyJobs = JSON.parse(localStorage.getItem(LEGACY_KEYS.jobs) || "[]"); } catch (e) { /* ignore */ }
+    if (!Array.isArray(legacyQuotes)) legacyQuotes = [];
+    if (!Array.isArray(legacyJobs)) legacyJobs = [];
+
+    const existingQuoteIds = new Set(quotes.map((q) => q.id));
+    const existingJobIds = new Set(jobs.map((j) => j.id));
+    const newQuotes = legacyQuotes.filter((q) => q && q.id && !existingQuoteIds.has(q.id));
+    const newJobs = legacyJobs.filter((j) => j && j.id && !existingJobIds.has(j.id));
+
+    if (newQuotes.length === 0 && newJobs.length === 0) {
+      try { localStorage.setItem(LEGACY_MIGRATED_KEY, "1"); } catch (e) { /* ignore */ }
+      return;
+    }
+
+    const msg = `Encontramos ${newQuotes.length} cotización(es) y ${newJobs.length} trabajo(s) guardados en este navegador de antes de pasar a la nube.\n\n¿Quieres recuperarlos y agregarlos a tu cuenta en la nube? (No vuelve a descontar stock ni horas, solo recupera el historial.)`;
+    if (!confirm(msg)) return;
+
+    const [okQuotes, okJobs] = await Promise.all([
+      dbBulkInsert("quotes", newQuotes),
+      dbBulkInsert("jobs", newJobs),
+    ]);
+    if (okQuotes) quotes = quotes.concat(newQuotes);
+    if (okJobs) jobs = jobs.concat(newJobs);
+    if (okQuotes && okJobs) {
+      try { localStorage.setItem(LEGACY_MIGRATED_KEY, "1"); } catch (e) { /* ignore */ }
+    }
+    renderQuotes();
+    renderDashboard();
+    alert(`Se recuperaron ${newQuotes.length} cotización(es) y ${newJobs.length} trabajo(s) guardados en este navegador.`);
   }
 
   loadAllData();
